@@ -25,3 +25,7 @@ body {
   margin: 0 !important;
   width: 240px !important;
 }
+
+.leaflet-tile-pane {
+  filter: saturate(0.82) brightness(1.04) contrast(0.96);
+}
