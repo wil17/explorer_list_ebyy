@@ -18,7 +18,7 @@ const config: Config = {
         skyaccent: "#0EA5E9",
       },
       fontFamily: {
-        sans: ["var(--font-plus-jakarta)", "system-ui", "sans-serif"],
+        sans: ["'Plus Jakarta Sans'", "system-ui", "sans-serif"],
       },
     },
   },

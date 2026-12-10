@@ -18,8 +18,16 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         />
+        <link
+          rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          crossOrigin=""
+        />
       </head>
-      <body className="min-h-screen bg-ivory font-sans text-ink antialiased" style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
+      <body
+        className="min-h-screen bg-ivory font-sans text-ink antialiased"
+        style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}
+      >
         {children}
       </body>
     </html>

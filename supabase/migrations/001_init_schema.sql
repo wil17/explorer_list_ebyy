@@ -1,9 +1,7 @@
 -- ============================================================================
--- Explorer List With Ebyy — Skema Database & Storage Tahap 1
--- Jalankan SQL ini di Supabase Dashboard -> SQL Editor
+-- Explorer List With Ebyy — Skema Database, Storage & Grants
 -- ============================================================================
 
--- 1. Tabel Destinasi Kalsel (places)
 create table if not exists public.places (
   id uuid primary key default gen_random_uuid(),
   google_place_id text unique,
@@ -21,7 +19,6 @@ create table if not exists public.places (
   updated_at timestamptz not null default now()
 );
 
--- 2. Tabel Kenangan / Jurnal Kunjungan (memories)
 create table if not exists public.memories (
   id uuid primary key default gen_random_uuid(),
   place_id uuid not null references public.places(id) on delete cascade,
@@ -33,7 +30,6 @@ create table if not exists public.memories (
   created_at timestamptz not null default now()
 );
 
--- 3. Trigger otomatis perbarui updated_at
 create or replace function public.handle_updated_at()
 returns trigger as $$
 begin
@@ -48,7 +44,6 @@ create trigger set_places_updated_at
   for each row
   execute function public.handle_updated_at();
 
--- 4. Aktifkan Row Level Security (RLS)
 alter table public.places enable row level security;
 alter table public.memories enable row level security;
 
@@ -62,11 +57,10 @@ create policy "Izinkan baca memories"
   on public.memories for select
   using (true);
 
--- 5. Aktifkan Supabase Realtime agar perubahan langsung sinkron di HP berdua
-alter publication supabase_realtime add table public.places;
-alter publication supabase_realtime add table public.memories;
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.places, public.memories to anon, authenticated;
+grant all on public.places, public.memories to service_role;
 
--- 6. Buat Storage Buckets untuk cache foto tempat & foto kenangan
 insert into storage.buckets (id, name, public)
 values ('place-photos', 'place-photos', true)
 on conflict (id) do nothing;
@@ -75,7 +69,6 @@ insert into storage.buckets (id, name, public)
 values ('memory-photos', 'memory-photos', true)
 on conflict (id) do nothing;
 
--- Izinkan akses baca publik pada foto yang sudah di-cache di Storage
 drop policy if exists "Publik baca place-photos" on storage.objects;
 create policy "Publik baca place-photos"
   on storage.objects for select
