@@ -26,3 +26,14 @@ export interface PlaceSearchCandidate {
   suggestedRegency: KalselRegency;
   thumbnailUrl?: string;
 }
+
+export interface MemoryRecord {
+  id: string;
+  place_id: string;
+  visited_at: string;
+  rating_wili: number | null;
+  rating_ebyy: number | null;
+  journal_note: string | null;
+  couple_photos: string[];
+  created_at: string;
+}

@@ -147,12 +147,101 @@ export async function POST(request: Request) {
   }
 
   try {
+    const contentType = request.headers.get("content-type") || "";
+
+    // Mode FormData (Input Manual + Upload Foto Sendiri)
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      const name = String(formData.get("name") || "").trim();
+      const regency = String(formData.get("regency") || "Kota Banjarmasin") as KalselRegency;
+      const category = String(formData.get("category") || "Hidden Gem") as PlaceCategory;
+      const address = String(formData.get("address") || "").trim();
+      const lat = Number(formData.get("lat"));
+      const lng = Number(formData.get("lng"));
+      const wishlistNote = String(formData.get("wishlistNote") || "").trim();
+      const files = formData.getAll("photos") as File[];
+
+      if (!name || Number.isNaN(lat) || Number.isNaN(lng)) {
+        return NextResponse.json(
+          { error: "Nama tempat dan koordinat wajib diisi." },
+          { status: 400 }
+        );
+      }
+
+      const placeKey = `manual_${Date.now()}`;
+      const supabase = getSupabaseAdminClient();
+      const uploadedUrls: string[] = [];
+
+      for (let i = 0; i < Math.min(files.length, 4); i++) {
+        const file = files[i];
+        if (!file || file.size === 0) continue;
+        const buf = await file.arrayBuffer();
+        const storagePath = `${placeKey}/photo_${i + 1}.jpg`;
+        const { error: upErr } = await supabase.storage
+          .from("place-photos")
+          .upload(storagePath, buf, {
+            contentType: file.type || "image/jpeg",
+            upsert: true,
+          });
+        if (!upErr) {
+          const { data: pub } = supabase.storage.from("place-photos").getPublicUrl(storagePath);
+          if (pub?.publicUrl) uploadedUrls.push(pub.publicUrl);
+        }
+      }
+
+      // Jika user tidak upload foto, coba ambilkan foto otomatis dari Serper Images
+      const finalPhotos =
+        uploadedUrls.length > 0
+          ? uploadedUrls
+          : await fetchAndCacheSerperPhotos(placeKey, name, regency);
+
+      const { data, error } = await supabase
+        .from("places")
+        .insert({
+          google_place_id: placeKey,
+          name,
+          regency,
+          category,
+          status: "wishlist",
+          address: address || `${regency}, Kalimantan Selatan`,
+          lat,
+          lng,
+          auto_photos: finalPhotos,
+          wishlist_note: wishlistNote || null,
+          created_by: session.actor ?? "Wili",
+        })
+        .select()
+        .single();
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      return NextResponse.json({ place: data }, { status: 201 });
+    }
+
+    // Mode JSON (Hasil Pencarian Serper)
     const body = (await request.json()) as CreatePlacePayload;
     if (!body.name || typeof body.lat !== "number" || typeof body.lng !== "number") {
       return NextResponse.json(
         { error: "Nama tempat dan koordinat wajib diisi." },
         { status: 400 }
       );
+    }
+
+    const supabase = getSupabaseAdminClient();
+    if (body.googlePlaceId) {
+      const { data: existing } = await supabase
+        .from("places")
+        .select("id, name")
+        .eq("google_place_id", body.googlePlaceId)
+        .maybeSingle();
+
+      if (existing) {
+        return NextResponse.json(
+          { error: `"${existing.name}" sudah ada di daftar eksplorasi kalian.` },
+          { status: 409 }
+        );
+      }
     }
 
     const placeKey = (body.googlePlaceId || `manual_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -163,7 +252,6 @@ export async function POST(request: Request) {
       body.thumbnailUrl
     );
 
-    const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from("places")
       .insert({
@@ -183,6 +271,12 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
+      if (error.code === "23505") {
+        return NextResponse.json(
+          { error: "Tempat ini sudah ada di daftar eksplorasi kalian." },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 

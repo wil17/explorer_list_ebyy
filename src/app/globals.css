@@ -8,9 +8,17 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+.font-handwriting {
+  font-family: 'Caveat', cursive;
+}
+
 .leaflet-container {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
   z-index: 10;
+}
+
+.leaflet-tile-pane {
+  filter: saturate(0.84) brightness(1.03) contrast(0.97);
 }
 
 .leaflet-popup-content-wrapper {
@@ -24,8 +32,4 @@ body {
 .leaflet-popup-content {
   margin: 0 !important;
   width: 240px !important;
-}
-
-.leaflet-tile-pane {
-  filter: saturate(0.82) brightness(1.04) contrast(0.96);
 }

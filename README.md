@@ -1,12 +1,12 @@
-# Explorer List With Ebyy — Tahap 2 & 3
+# Explorer List With Ebyy — Tahap 4 (Lengkap)
 
-## Yang Baru di Tahap 2 & 3
-- **Filter Pintar & Pencarian**: Filter Status (`Wishlist` / `Terlaksana`), Kategori, 13 Kab/Kota Kalsel, pencarian teks, dan urutkan berdasarkan **Terdekat**, **Terbaru**, atau **A–Z**.
-- **Modal Detail & Galeri Foto**: Klik kartu tempat untuk menggeser semua foto hasil cache, ubah status, edit kategori/wilayah/catatan, atau hapus tempat.
-- **Peta Interaktif Kalimantan Selatan** (`Leaflet` + basemap cerah CartoDB Voyager): Pin beda warna (*Amber* Wishlist vs *Emerald* Terlaksana), popup foto, tombol fokus Kalsel, dan deteksi posisi GPS.
-- **Estimasi Jarak & Rute Google Maps**: Jarak otomatis dari GPS perangkat (fallback pusat Banjarmasin) + tombol 1-klik buka rute di Google Maps.
+## Yang Ditambahkan & Diperbaiki di Tahap 4
+- **Perbaikan Peta Kalsel**: Basemap CARTO diganti ke **OpenStreetMap** + tombol switch **Satelit (Esri)** yang 100% gratis tanpa API key.
+- **Perbaikan Storage & Input Manual**: Hapus tempat otomatis membersihkan foto di Supabase Storage (`place-photos` & `memory-photos`), pesan duplikat ramah pengguna, serta mode **Input Manual** dan tombol **+ Foto** di modal detail.
+- **Progress 13 Kab/Kota Kalsel**: Pelacak persentase wilayah, kartu checklist per Kab/Kota, dan 6 *Explorer Badge* bertema Kalimantan Selatan.
+- **Mode Kenangan (Polaroid & Jurnal)**: Form tanggal kunjungan, rating Wili & Ebyy, catatan jurnal, kompresi foto otomatis di browser, dan galeri kartu bergaya Polaroid di tab **Kenangan**.
+- **Siap PWA**: Dilengkapi `manifest.webmanifest` dan ikon aplikasi untuk dipasang di layar utama HP (*Add to Home Screen*).
 
-## Cara Update Proyekmu
-1. Ekstrak isi arsip ini ke folder proyek `explorer-list-ebyy` dan timpa file yang sama (file `.env.local` milikmu tidak ikut tertimpa).
-2. Jalankan `npm install` (untuk memasang paket `leaflet` dan `@types/leaflet`).
-3. Jalankan `npm run dev` untuk cek lokal, lalu `git add .`, `git commit -m "Tahap 2 & 3: Filter, Modal Detail, Peta Kalsel"`, dan `git push` ke GitHub agar Vercel otomatis deploy.
+## Cara Update
+1. Ekstrak dan timpa seluruh file ke folder proyek `explorer-list-ebyy` (`.env.local` tetap aman).
+2. Tidak ada dependency npm baru—langsung jalankan `npm run build` untuk verifikasi atau `git add . && git commit -m "Tahap 4 selesai" && git push` agar Vercel deploy otomatis.

@@ -3,9 +3,12 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Award,
+  Camera,
   CheckCircle2,
   Clock,
   Filter,
+  Heart,
   LayoutGrid,
   LocateFixed,
   LogOut,
@@ -16,8 +19,12 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
+import { KalselProgressPanel } from "@/components/KalselProgressPanel";
+import { MemoriesPolaroidGrid } from "@/components/MemoriesPolaroidGrid";
+import { MemoryModal } from "@/components/MemoryModal";
 import { PinGate } from "@/components/PinGate";
 import { PlaceDetailModal } from "@/components/PlaceDetailModal";
+import { compressImageFile } from "@/lib/image-compress";
 import {
   BANJARMASIN_CENTER,
   buildGoogleMapsDirectionUrl,
@@ -34,7 +41,7 @@ import {
   type PlaceStatus,
 } from "@/lib/kalsel";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
-import type { PlaceRecord, PlaceSearchCandidate } from "@/types/place";
+import type { MemoryRecord, PlaceRecord, PlaceSearchCandidate } from "@/types/place";
 
 const KalselMap = dynamic(
   () => import("@/components/KalselMap").then((mod) => mod.KalselMap),
@@ -48,8 +55,9 @@ const KalselMap = dynamic(
   }
 );
 
-type ViewMode = "grid" | "map";
+type ViewMode = "grid" | "map" | "memories" | "progress";
 type SortMode = "newest" | "nearest" | "name";
+type AddMode = "search" | "manual";
 
 export default function HomePage() {
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -57,8 +65,10 @@ export default function HomePage() {
   const [actor, setActor] = useState("Wili");
 
   const [places, setPlaces] = useState<PlaceRecord[]>([]);
+  const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedPlace, setSelectedPlace] = useState<PlaceRecord | null>(null);
+  const [memoryTargetPlace, setMemoryTargetPlace] = useState<PlaceRecord | null>(null);
 
   // GPS & Estimasi Jarak
   const [origin, setOrigin] = useState<Coordinates>(BANJARMASIN_CENTER);
@@ -71,8 +81,9 @@ export default function HomePage() {
   const [sortMode, setSortMode] = useState<SortMode>("newest");
   const [listKeyword, setListKeyword] = useState("");
 
-  // Form Tambah Tempat
+  // Form Tambah Tempat (Search vs Manual)
   const [showAddPanel, setShowAddPanel] = useState(false);
+  const [addMode, setAddMode] = useState<AddMode>("search");
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [candidates, setCandidates] = useState<PlaceSearchCandidate[]>([]);
@@ -81,11 +92,27 @@ export default function HomePage() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const loadPlaces = useCallback(async () => {
-    const res = await fetch("/api/places");
-    if (res.ok) {
-      const data = (await res.json()) as { places: PlaceRecord[] };
-      setPlaces(data.places);
+  // State Input Manual
+  const [manualName, setManualName] = useState("");
+  const [manualRegency, setManualRegency] = useState<KalselRegency>("Kota Banjarmasin");
+  const [manualAddress, setManualAddress] = useState("");
+  const [manualLat, setManualLat] = useState(String(BANJARMASIN_CENTER.lat));
+  const [manualLng, setManualLng] = useState(String(BANJARMASIN_CENTER.lng));
+  const [manualFiles, setManualFiles] = useState<File[]>([]);
+  const [savingManual, setSavingManual] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    const [placesRes, memoriesRes] = await Promise.all([
+      fetch("/api/places"),
+      fetch("/api/memories"),
+    ]);
+    if (placesRes.ok) {
+      const pData = (await placesRes.json()) as { places: PlaceRecord[] };
+      setPlaces(pData.places);
+    }
+    if (memoriesRes.ok) {
+      const mData = (await memoriesRes.json()) as { memories: MemoryRecord[] };
+      setMemories(mData.memories);
     }
   }, []);
 
@@ -114,7 +141,7 @@ export default function HomePage() {
         setAuthenticated(data.authenticated);
         if (data.actor) setActor(data.actor);
         if (data.authenticated) {
-          await loadPlaces();
+          await loadAll();
           requestGps();
         }
       } finally {
@@ -122,18 +149,25 @@ export default function HomePage() {
       }
     };
     init();
-  }, [loadPlaces, requestGps]);
+  }, [loadAll, requestGps]);
 
   useEffect(() => {
     if (!authenticated) return;
     const supabase = getSupabaseBrowserClient();
     const channel = supabase
-      .channel("places-realtime")
+      .channel("explorer-realtime")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "places" },
         () => {
-          loadPlaces();
+          loadAll();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "memories" },
+        () => {
+          loadAll();
         }
       )
       .subscribe();
@@ -141,7 +175,7 @@ export default function HomePage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [authenticated, loadPlaces]);
+  }, [authenticated, loadAll]);
 
   const stats = useMemo(() => {
     const wishlist = places.filter((p) => p.status === "wishlist").length;
@@ -178,6 +212,11 @@ export default function HomePage() {
     });
   }, [places, statusFilter, categoryFilter, regencyFilter, listKeyword, sortMode, origin]);
 
+  const memoryMap = useMemo(
+    () => new Map(memories.map((m) => [m.place_id, m])),
+    [memories]
+  );
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -201,7 +240,7 @@ export default function HomePage() {
       }
       setCandidates(data.candidates ?? []);
       if ((data.candidates ?? []).length === 0) {
-        setFeedback("Tempat tidak ditemukan di area Kalimantan Selatan.");
+        setFeedback("Tempat tidak ditemukan. Coba mode 'Input Manual' di sebelah kanan!");
       }
     } finally {
       setSearching(false);
@@ -238,9 +277,48 @@ export default function HomePage() {
       setSearchQuery("");
       setWishlistNote("");
       setFeedback(`"${candidate.name}" berhasil masuk daftar & fotonya sudah di-cache!`);
-      await loadPlaces();
+      await loadAll();
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleSaveManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualName.trim()) return;
+    setSavingManual(true);
+    setFeedback(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("name", manualName.trim());
+      formData.append("regency", manualRegency);
+      formData.append("category", selectedCategory);
+      formData.append("address", manualAddress.trim());
+      formData.append("lat", manualLat);
+      formData.append("lng", manualLng);
+      formData.append("wishlistNote", wishlistNote.trim());
+      manualFiles.forEach((f) => formData.append("photos", f));
+
+      const res = await fetch("/api/places", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = (await res.json()) as { place?: PlaceRecord; error?: string };
+      if (!res.ok) {
+        setFeedback(data.error || "Gagal menyimpan tempat manual.");
+        return;
+      }
+
+      setManualName("");
+      setManualAddress("");
+      setManualFiles([]);
+      setWishlistNote("");
+      setFeedback(`"${data.place?.name}" berhasil ditambahkan ke daftar!`);
+      await loadAll();
+    } finally {
+      setSavingManual(false);
     }
   };
 
@@ -255,6 +333,9 @@ export default function HomePage() {
     if (res.ok) {
       const data = (await res.json()) as { place: PlaceRecord };
       setPlaces((prev) => prev.map((p) => (p.id === place.id ? data.place : p)));
+      if (nextStatus === "visited") {
+        setMemoryTargetPlace(data.place);
+      }
     }
   };
 
@@ -277,7 +358,7 @@ export default function HomePage() {
         onSuccess={async (loggedActor) => {
           setActor(loggedActor);
           setAuthenticated(true);
-          await loadPlaces();
+          await loadAll();
           requestGps();
         }}
       />
@@ -285,7 +366,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 pb-16 sm:px-6">
+    <div className="mx-auto max-w-5xl px-4 py-6 pb-20 sm:px-6">
       {/* Header Minimalis */}
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -319,52 +400,179 @@ export default function HomePage() {
 
       {/* Ringkasan Mini */}
       <section className="mb-6 grid grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-stoneborder bg-white p-3.5 shadow-sm">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("wishlist");
+            setViewMode("grid");
+          }}
+          className="rounded-2xl border border-stoneborder bg-white p-3.5 text-left shadow-sm transition hover:border-wishlist"
+        >
           <p className="text-[11px] font-semibold text-mutedink">Wishlist</p>
           <p className="mt-1 text-xl font-bold text-wishlist">{stats.wishlist}</p>
-        </div>
-        <div className="rounded-2xl border border-stoneborder bg-white p-3.5 shadow-sm">
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode("memories")}
+          className="rounded-2xl border border-stoneborder bg-white p-3.5 text-left shadow-sm transition hover:border-visited"
+        >
           <p className="text-[11px] font-semibold text-mutedink">Terlaksana</p>
           <p className="mt-1 text-xl font-bold text-visited">{stats.visited}</p>
-        </div>
-        <div className="rounded-2xl border border-stoneborder bg-white p-3.5 shadow-sm">
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode("progress")}
+          className="rounded-2xl border border-stoneborder bg-white p-3.5 text-left shadow-sm transition hover:border-skyaccent"
+        >
           <p className="text-[11px] font-semibold text-mutedink">Kab/Kota Kalsel</p>
           <p className="mt-1 text-xl font-bold text-skyaccent">
             {stats.visitedRegencies}
             <span className="text-xs font-semibold text-mutedink">/13</span>
           </p>
-        </div>
+        </button>
       </section>
 
       {/* Panel Tambah Tempat */}
       {(showAddPanel || places.length === 0) && (
         <section className="mb-6 rounded-3xl border border-stoneborder bg-white p-5 shadow-sm">
-          <h2 className="mb-3 text-base font-bold text-ink">
-            Tambah Destinasi Baru di Kalimantan Selatan
-          </h2>
-
-          <form onSubmit={handleSearch} className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mutedink" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari cafe, pantai, bukit... (mis: Bukit Matang Kaladan)"
-                className="w-full rounded-2xl border border-stoneborder bg-ivory py-2.5 pl-10 pr-4 text-sm text-ink outline-none focus:border-skyaccent"
-              />
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-ink">
+              Tambah Destinasi Baru di Kalimantan Selatan
+            </h2>
+            <div className="inline-flex rounded-xl border border-stoneborder bg-ivory p-1">
+              <button
+                type="button"
+                onClick={() => setAddMode("search")}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  addMode === "search" ? "bg-white text-ink shadow-sm" : "text-mutedink"
+                }`}
+              >
+                Cari Otomatis
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddMode("manual")}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  addMode === "manual" ? "bg-white text-ink shadow-sm" : "text-mutedink"
+                }`}
+              >
+                Input Manual
+              </button>
             </div>
-            <button
-              type="submit"
-              disabled={searching}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-ink px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-            >
-              {searching ? "Mencari..." : "Cari Tempat"}
-            </button>
-          </form>
+          </div>
 
-          {candidates.length > 0 && (
-            <div className="mt-4 space-y-3 border-t border-stoneborder pt-4">
+          {addMode === "search" ? (
+            <>
+              <form onSubmit={handleSearch} className="flex flex-col gap-3 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mutedink" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari cafe, pantai, bukit... (mis: Bukit Matang Kaladan)"
+                    className="w-full rounded-2xl border border-stoneborder bg-ivory py-2.5 pl-10 pr-4 text-sm text-ink outline-none focus:border-skyaccent"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={searching}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-ink px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {searching ? "Mencari..." : "Cari Tempat"}
+                </button>
+              </form>
+
+              {candidates.length > 0 && (
+                <div className="mt-4 space-y-3 border-t border-stoneborder pt-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-mutedink">Kategori:</span>
+                    {PLACE_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat)}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                          selectedCategory === cat
+                            ? "bg-skyaccent text-white"
+                            : "border border-stoneborder bg-ivory text-mutedink hover:text-ink"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+
+                  <input
+                    type="text"
+                    value={wishlistNote}
+                    onChange={(e) => setWishlistNote(e.target.value)}
+                    placeholder="Catatan singkat ajakan (opsional), mis: Cobain kopi sore di sini"
+                    className="w-full rounded-2xl border border-stoneborder bg-ivory px-4 py-2 text-sm text-ink outline-none focus:border-skyaccent"
+                  />
+
+                  <div className="grid gap-2.5">
+                    {candidates.map((c) => (
+                      <div
+                        key={c.googlePlaceId}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-stoneborder bg-ivory p-3.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          {c.thumbnailUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={c.thumbnailUrl}
+                              alt={c.name}
+                              className="h-12 w-12 shrink-0 rounded-xl object-cover"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-ink">{c.name}</p>
+                            <p className="truncate text-xs text-mutedink">{c.address}</p>
+                            <p className="mt-1 text-[11px] font-medium text-skyaccent">
+                              {c.suggestedRegency} • Siap ambil foto otomatis
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingId === c.googlePlaceId}
+                          onClick={() => handleSavePlace(c)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-visited px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          {savingId === c.googlePlaceId ? "Menyimpan..." : "Simpan"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <form onSubmit={handleSaveManual} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={manualName}
+                  onChange={(e) => setManualName(e.target.value)}
+                  placeholder="Nama tempat (mis: Hidden Gem Cafe Banua)"
+                  className="rounded-2xl border border-stoneborder bg-ivory px-4 py-2.5 text-sm text-ink outline-none focus:border-skyaccent"
+                />
+                <select
+                  value={manualRegency}
+                  onChange={(e) => setManualRegency(e.target.value as KalselRegency)}
+                  className="rounded-2xl border border-stoneborder bg-ivory px-4 py-2.5 text-sm text-ink outline-none focus:border-skyaccent"
+                >
+                  {KALSEL_REGENCIES.map((reg) => (
+                    <option key={reg} value={reg}>
+                      {reg}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-mutedink">Kategori:</span>
                 {PLACE_CATEGORIES.map((cat) => (
@@ -383,50 +591,79 @@ export default function HomePage() {
                 ))}
               </div>
 
-              <input
-                type="text"
-                value={wishlistNote}
-                onChange={(e) => setWishlistNote(e.target.value)}
-                placeholder="Catatan singkat ajakan (opsional), mis: Cobain kopi sore di sini"
-                className="w-full rounded-2xl border border-stoneborder bg-ivory px-4 py-2 text-sm text-ink outline-none focus:border-skyaccent"
-              />
-
-              <div className="grid gap-2.5">
-                {candidates.map((c) => (
-                  <div
-                    key={c.googlePlaceId}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-stoneborder bg-ivory p-3.5"
+              <div className="grid gap-3 sm:grid-cols-3">
+                <input
+                  type="text"
+                  value={manualAddress}
+                  onChange={(e) => setManualAddress(e.target.value)}
+                  placeholder="Alamat singkat (opsional)"
+                  className="rounded-2xl border border-stoneborder bg-ivory px-4 py-2 text-sm text-ink outline-none focus:border-skyaccent"
+                />
+                <input
+                  type="text"
+                  value={manualLat}
+                  onChange={(e) => setManualLat(e.target.value)}
+                  placeholder="Latitude"
+                  className="rounded-2xl border border-stoneborder bg-ivory px-4 py-2 text-sm text-ink outline-none focus:border-skyaccent"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={manualLng}
+                    onChange={(e) => setManualLng(e.target.value)}
+                    placeholder="Longitude"
+                    className="min-w-0 flex-1 rounded-2xl border border-stoneborder bg-ivory px-4 py-2 text-sm text-ink outline-none focus:border-skyaccent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      requestGps();
+                      setManualLat(String(origin.lat));
+                      setManualLng(String(origin.lng));
+                    }}
+                    title="Pakai koordinat GPS saat ini"
+                    className="rounded-2xl border border-stoneborder bg-ivory px-3 text-skyaccent hover:border-skyaccent"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {c.thumbnailUrl && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={c.thumbnailUrl}
-                          alt={c.name}
-                          className="h-12 w-12 shrink-0 rounded-xl object-cover"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-ink">{c.name}</p>
-                        <p className="truncate text-xs text-mutedink">{c.address}</p>
-                        <p className="mt-1 text-[11px] font-medium text-skyaccent">
-                          {c.suggestedRegency} • Siap ambil foto otomatis
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={savingId === c.googlePlaceId}
-                      onClick={() => handleSavePlace(c)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-visited px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      {savingId === c.googlePlaceId ? "Menyimpan..." : "Simpan"}
-                    </button>
-                  </div>
-                ))}
+                    <LocateFixed className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-            </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={wishlistNote}
+                  onChange={(e) => setWishlistNote(e.target.value)}
+                  placeholder="Catatan ajakan (opsional)"
+                  className="rounded-2xl border border-stoneborder bg-ivory px-4 py-2 text-sm text-ink outline-none focus:border-skyaccent"
+                />
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-stoneborder bg-ivory px-4 py-2 text-xs font-semibold text-skyaccent hover:border-skyaccent">
+                  <Camera className="h-4 w-4" />
+                  {manualFiles.length > 0
+                    ? `${manualFiles.length} foto siap diunggah`
+                    : "Upload foto sendiri (atau kosongkan utk auto-foto)"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={async (e) => {
+                      const list = Array.from(e.target.files ?? []).slice(0, 4);
+                      const compressed = await Promise.all(list.map((f) => compressImageFile(f)));
+                      setManualFiles(compressed);
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingManual}
+                className="w-full rounded-2xl bg-visited py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+              >
+                {savingManual ? "Menyimpan..." : "Simpan Destinasi Manual"}
+              </button>
+            </form>
           )}
 
           {feedback && (
@@ -435,18 +672,15 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Toolbar Filter, Switch Grid/Peta & GPS */}
+      {/* Navigasi Utama: Daftar / Peta / Kenangan / Progress 13 Kab-Kota */}
       <section className="mb-5 space-y-3 rounded-3xl border border-stoneborder bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Switch Tampilan */}
-          <div className="inline-flex rounded-2xl border border-stoneborder bg-ivory p-1">
+          <div className="flex flex-wrap gap-1 rounded-2xl border border-stoneborder bg-ivory p-1">
             <button
               type="button"
               onClick={() => setViewMode("grid")}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                viewMode === "grid"
-                  ? "bg-white text-ink shadow-sm"
-                  : "text-mutedink hover:text-ink"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === "grid" ? "bg-white text-ink shadow-sm" : "text-mutedink hover:text-ink"
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" /> Daftar ({filteredPlaces.length})
@@ -454,110 +688,146 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setViewMode("map")}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                viewMode === "map"
-                  ? "bg-white text-ink shadow-sm"
-                  : "text-mutedink hover:text-ink"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === "map" ? "bg-white text-ink shadow-sm" : "text-mutedink hover:text-ink"
               }`}
             >
               <MapIcon className="h-3.5 w-3.5" /> Peta Kalsel
             </button>
-          </div>
-
-          {/* Status Filter */}
-          <div className="flex items-center gap-1.5">
-            {(
-              [
-                { id: "all", label: "Semua" },
-                { id: "wishlist", label: "Wishlist" },
-                { id: "visited", label: "Terlaksana" },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setStatusFilter(item.id)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  statusFilter === item.id
-                    ? "bg-ink text-white"
-                    : "bg-ivory text-mutedink hover:text-ink"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Filter Kategori, Wilayah, Sort & Search Lokal */}
-        <div className="grid gap-2.5 sm:grid-cols-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mutedink" />
-            <input
-              type="text"
-              value={listKeyword}
-              onChange={(e) => setListKeyword(e.target.value)}
-              placeholder="Filter nama tempat..."
-              className="w-full rounded-xl border border-stoneborder bg-ivory py-2 pl-8 pr-3 text-xs text-ink outline-none focus:border-skyaccent"
-            />
-          </div>
-
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as "all" | PlaceCategory)}
-            className="rounded-xl border border-stoneborder bg-ivory px-3 py-2 text-xs font-medium text-ink outline-none focus:border-skyaccent"
-          >
-            <option value="all">Semua Kategori</option>
-            {PLACE_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={regencyFilter}
-            onChange={(e) => setRegencyFilter(e.target.value as "all" | KalselRegency)}
-            className="rounded-xl border border-stoneborder bg-ivory px-3 py-2 text-xs font-medium text-ink outline-none focus:border-skyaccent"
-          >
-            <option value="all">Semua 13 Kab/Kota</option>
-            {KALSEL_REGENCIES.map((reg) => (
-              <option key={reg} value={reg}>
-                {reg}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as SortMode)}
-            className="rounded-xl border border-stoneborder bg-ivory px-3 py-2 text-xs font-medium text-ink outline-none focus:border-skyaccent"
-          >
-            <option value="newest">Urutkan: Terbaru</option>
-            <option value="nearest">Urutkan: Terdekat</option>
-            <option value="name">Urutkan: A–Z</option>
-          </select>
-        </div>
-
-        <div className="flex items-center justify-between text-[11px] text-mutedink">
-          <span className="inline-flex items-center gap-1">
-            <Filter className="h-3 w-3" />
-            Jarak dihitung dari {hasLiveGps ? "lokasi GPS kamu" : "pusat Kota Banjarmasin"}
-          </span>
-          {!hasLiveGps && (
             <button
               type="button"
-              onClick={requestGps}
-              className="inline-flex items-center gap-1 font-semibold text-skyaccent hover:underline"
+              onClick={() => setViewMode("memories")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === "memories" ? "bg-white text-ink shadow-sm" : "text-mutedink hover:text-ink"
+              }`}
             >
-              <LocateFixed className="h-3 w-3" /> Aktifkan GPS
+              <Heart className="h-3.5 w-3.5 text-visited" /> Kenangan ({stats.visited})
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("progress")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === "progress" ? "bg-white text-ink shadow-sm" : "text-mutedink hover:text-ink"
+              }`}
+            >
+              <Award className="h-3.5 w-3.5 text-wishlist" /> 13 Kab/Kota
+            </button>
+          </div>
+
+          {(viewMode === "grid" || viewMode === "map") && (
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "Semua" },
+                  { id: "wishlist", label: "Wishlist" },
+                  { id: "visited", label: "Terlaksana" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    statusFilter === item.id
+                      ? "bg-ink text-white"
+                      : "bg-ivory text-mutedink hover:text-ink"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
+
+        {(viewMode === "grid" || viewMode === "map") && (
+          <>
+            <div className="grid gap-2.5 sm:grid-cols-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mutedink" />
+                <input
+                  type="text"
+                  value={listKeyword}
+                  onChange={(e) => setListKeyword(e.target.value)}
+                  placeholder="Filter nama tempat..."
+                  className="w-full rounded-xl border border-stoneborder bg-ivory py-2 pl-8 pr-3 text-xs text-ink outline-none focus:border-skyaccent"
+                />
+              </div>
+
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as "all" | PlaceCategory)}
+                className="rounded-xl border border-stoneborder bg-ivory px-3 py-2 text-xs font-medium text-ink outline-none focus:border-skyaccent"
+              >
+                <option value="all">Semua Kategori</option>
+                {PLACE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={regencyFilter}
+                onChange={(e) => setRegencyFilter(e.target.value as "all" | KalselRegency)}
+                className="rounded-xl border border-stoneborder bg-ivory px-3 py-2 text-xs font-medium text-ink outline-none focus:border-skyaccent"
+              >
+                <option value="all">Semua 13 Kab/Kota</option>
+                {KALSEL_REGENCIES.map((reg) => (
+                  <option key={reg} value={reg}>
+                    {reg}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                className="rounded-xl border border-stoneborder bg-ivory px-3 py-2 text-xs font-medium text-ink outline-none focus:border-skyaccent"
+              >
+                <option value="newest">Urutkan: Terbaru</option>
+                <option value="nearest">Urutkan: Terdekat</option>
+                <option value="name">Urutkan: A–Z</option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-mutedink">
+              <span className="inline-flex items-center gap-1">
+                <Filter className="h-3 w-3" />
+                Jarak dihitung dari {hasLiveGps ? "lokasi GPS kamu" : "pusat Kota Banjarmasin"}
+              </span>
+              {!hasLiveGps && (
+                <button
+                  type="button"
+                  onClick={requestGps}
+                  className="inline-flex items-center gap-1 font-semibold text-skyaccent hover:underline"
+                >
+                  <LocateFixed className="h-3 w-3" /> Aktifkan GPS
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
-      {/* Konten Utama: Peta atau Grid Kartu */}
-      {viewMode === "map" ? (
+      {/* Konten Berdasarkan Tab Aktif */}
+      {viewMode === "progress" ? (
+        <KalselProgressPanel
+          places={places}
+          onFilterRegency={(reg) => {
+            setRegencyFilter(reg);
+            setStatusFilter("all");
+            setViewMode("grid");
+          }}
+        />
+      ) : viewMode === "memories" ? (
+        <MemoriesPolaroidGrid
+          places={places}
+          memories={memories}
+          onEditMemory={(place) => setMemoryTargetPlace(place)}
+          onSelectPlace={(place) => setSelectedPlace(place)}
+        />
+      ) : viewMode === "map" ? (
         <KalselMap
           places={filteredPlaces}
           origin={origin}
@@ -597,7 +867,6 @@ export default function HomePage() {
                     </div>
                   )}
 
-                  {/* Quick Toggle Status */}
                   <button
                     type="button"
                     onClick={(e) => handleQuickToggleStatus(e, place)}
@@ -666,7 +935,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Modal Detail Tempat + Galeri Foto */}
+      {/* Modal Detail Tempat */}
       {selectedPlace && (
         <PlaceDetailModal
           place={selectedPlace}
@@ -679,7 +948,21 @@ export default function HomePage() {
           }}
           onDeleted={(deletedId) => {
             setPlaces((prev) => prev.filter((p) => p.id !== deletedId));
+            setMemories((prev) => prev.filter((m) => m.place_id !== deletedId));
             setSelectedPlace(null);
+          }}
+          onOpenMemory={(place) => setMemoryTargetPlace(place)}
+        />
+      )}
+
+      {/* Modal Jurnal Kenangan Polaroid */}
+      {memoryTargetPlace && (
+        <MemoryModal
+          place={memoryTargetPlace}
+          existingMemory={memoryMap.get(memoryTargetPlace.id)}
+          onClose={() => setMemoryTargetPlace(null)}
+          onSaved={async () => {
+            await loadAll();
           }}
         />
       )}

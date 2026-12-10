@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import { Compass, LocateFixed } from "lucide-react";
+import { Compass, Layers, LocateFixed } from "lucide-react";
 import {
   buildGoogleMapsDirectionUrl,
   calculateDistanceKm,
@@ -20,6 +20,8 @@ interface KalselMapProps {
   onRequestGps: () => void;
   onSelectPlace: (place: PlaceRecord) => void;
 }
+
+type MapStyle = "street" | "satellite";
 
 function createPinIcon(status: "wishlist" | "visited") {
   const fill = status === "visited" ? "#10B981" : "#F59E0B";
@@ -69,7 +71,9 @@ export function KalselMap({
 }: KalselMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const [mapStyle, setMapStyle] = useState<MapStyle>("street");
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -80,21 +84,46 @@ export function KalselMap({
       zoomControl: true,
     });
 
-    // Basemap cerah minimalis CartoDB Positron (100% gratis)
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "&copy; OpenStreetMap contributors",
-  maxZoom: 19,
-}).addTo(map);
+    const streetLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19,
+    }).addTo(map);
 
+    tileLayerRef.current = streetLayer;
     layerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     return () => {
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
       layerGroupRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+
+    const url =
+      mapStyle === "satellite"
+        ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+    const attr =
+      mapStyle === "satellite"
+        ? "Tiles &copy; Esri"
+        : "&copy; OpenStreetMap contributors";
+
+    tileLayerRef.current = L.tileLayer(url, {
+      attribution: attr,
+      maxZoom: 19,
+    }).addTo(map);
+  }, [mapStyle]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -179,7 +208,15 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
             <span className="h-2.5 w-2.5 rounded-full bg-visited" /> Sudah Terlaksana
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMapStyle((s) => (s === "street" ? "satellite" : "street"))}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stoneborder bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-skyaccent"
+          >
+            <Layers className="h-3.5 w-3.5 text-skyaccent" />
+            {mapStyle === "street" ? "Satelit" : "Peta Jalan"}
+          </button>
           <button
             type="button"
             onClick={onRequestGps}
