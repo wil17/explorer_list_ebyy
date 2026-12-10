@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Lock, Sparkles, Delete } from "lucide-react";
+import { Compass, Delete, Lock, Sparkles, Star } from "lucide-react";
 
 interface PinGateProps {
   onSuccess: (actor: string) => void;
@@ -63,61 +63,85 @@ export function PinGate({ onSuccess }: PinGateProps) {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-8">
-      <div className="w-full max-w-sm rounded-3xl border border-stoneborder bg-white p-7 shadow-sm">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-wishlist">
-            <Lock className="h-5 w-5" />
+      <div className="game-card w-full max-w-sm rounded-[2rem] p-6 sm:p-7">
+        {/* Emblem Game */}
+        <div className="mb-5 text-center">
+          <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-3xl border-2 border-amber-200 bg-gradient-to-br from-amber-100 via-yellow-50 to-sky-100 shadow-game-btn-soft">
+            <Compass className="h-8 w-8 text-amber-500" />
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-ink">
+          <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 py-0.5 text-[11px] font-bold text-skyaccent">
+            <Sparkles className="h-3 w-3" /> Gerbang Petualangan Kalsel
+          </span>
+          <h1 className="font-game mt-2 text-2xl font-bold tracking-tight text-ink">
             Explorer List With Ebyy
           </h1>
-          <p className="mt-1 text-sm text-mutedink">
-            Masukkan PIN ruang berdua untuk akses Kalimantan Selatan
+          <p className="mt-1 text-xs font-medium text-mutedink">
+            Pilih karakter & masukkan PIN rahasia berdua
           </p>
         </div>
 
-        <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-ivory p-1.5 border border-stoneborder">
-          {(["Wili", "Ebyy"] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => setActor(name)}
-              className={`rounded-xl py-2 text-sm font-semibold transition ${
-                actor === name
-                  ? "bg-white text-ink shadow-sm"
-                  : "text-mutedink hover:text-ink"
-              }`}
-            >
-              {name}
-            </button>
-          ))}
+        {/* Pilih Karakter Player */}
+        <div className="mb-5 grid grid-cols-2 gap-2.5">
+          {(
+            [
+              { name: "Wili", badge: "P1", color: "from-sky-400 to-blue-500" },
+              { name: "Ebyy", badge: "P2", color: "from-amber-400 to-orange-500" },
+            ] as const
+          ).map((player) => {
+            const active = actor === player.name;
+            return (
+              <button
+                key={player.name}
+                type="button"
+                onClick={() => setActor(player.name)}
+                className={`game-btn flex items-center justify-center gap-2 rounded-2xl border-2 py-2.5 text-sm font-bold transition ${
+                  active
+                    ? "border-skyaccent bg-sky-50/80 text-ink shadow-game-btn-soft"
+                    : "border-stoneborder bg-ivory text-mutedink hover:text-ink"
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br ${player.color} text-[10px] font-extrabold text-white shadow-sm`}
+                >
+                  {player.badge}
+                </span>
+                {player.name}
+              </button>
+            );
+          })}
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="mb-4 flex h-12 items-center justify-center gap-3 rounded-2xl border border-stoneborder bg-ivory px-4">
+          {/* Slot PIN Bintang */}
+          <div className="mb-4 flex h-14 items-center justify-center gap-3 rounded-2xl border-2 border-stoneborder bg-ivory px-4 shadow-inner">
             {pin.length === 0 ? (
-              <span className="text-xs font-medium text-mutedink">Ketuk angka PIN...</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-mutedink">
+                <Lock className="h-3.5 w-3.5" /> Ketuk PIN petualangan...
+              </span>
             ) : (
               Array.from({ length: pin.length }).map((_, idx) => (
-                <span
+                <Star
                   key={idx}
-                  className="h-3 w-3 rounded-full bg-ink transition-transform"
+                  className="h-5 w-5 fill-wishlist text-wishlist transition-transform"
                 />
               ))
             )}
           </div>
 
           {error && (
-            <p className="mb-4 text-center text-xs font-medium text-rose-600">{error}</p>
+            <p className="mb-4 rounded-xl bg-rose-50 py-1.5 text-center text-xs font-bold text-rose-600">
+              {error}
+            </p>
           )}
 
+          {/* Keypad Tactile 3D */}
           <div className="grid grid-cols-3 gap-2.5">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((num) => (
               <button
                 key={num}
                 type="button"
                 onClick={() => handleDigit(num)}
-                className="h-12 rounded-2xl border border-stoneborder bg-ivory text-lg font-semibold text-ink transition active:scale-95 hover:bg-amber-50/60"
+                className="game-btn font-game h-12 rounded-2xl border-2 border-stoneborder bg-white text-xl font-bold text-ink shadow-game-btn-soft hover:bg-amber-50/60"
               >
                 {num}
               </button>
@@ -126,30 +150,29 @@ export function PinGate({ onSuccess }: PinGateProps) {
               type="button"
               onClick={handleBackspace}
               aria-label="Hapus digit"
-              className="flex h-12 items-center justify-center rounded-2xl border border-stoneborder bg-ivory text-mutedink transition active:scale-95 hover:text-ink"
+              className="game-btn flex h-12 items-center justify-center rounded-2xl border-2 border-stoneborder bg-cream text-mutedink shadow-game-btn-soft hover:text-ink"
             >
               <Delete className="h-5 w-5" />
             </button>
             <button
               type="button"
               onClick={() => handleDigit("0")}
-              className="h-12 rounded-2xl border border-stoneborder bg-ivory text-lg font-semibold text-ink transition active:scale-95 hover:bg-amber-50/60"
+              className="game-btn font-game h-12 rounded-2xl border-2 border-stoneborder bg-white text-xl font-bold text-ink shadow-game-btn-soft hover:bg-amber-50/60"
             >
               0
             </button>
             <button
               type="submit"
               disabled={loading || pin.length === 0}
-              className="flex h-12 items-center justify-center gap-1 rounded-2xl bg-ink text-sm font-semibold text-white transition active:scale-95 disabled:opacity-40"
+              className="game-btn font-game flex h-12 items-center justify-center rounded-2xl border-2 border-emerald-600 bg-visited text-base font-bold text-white shadow-game-btn-emerald disabled:opacity-45"
             >
               {loading ? "..." : "Masuk"}
             </button>
           </div>
         </form>
 
-        <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-mutedink">
-          <Sparkles className="h-3.5 w-3.5 text-wishlist" />
-          Tersimpan otomatis 30 hari di browser HP ini
+        <p className="mt-5 text-center text-[11px] font-semibold text-mutedink">
+          Sesi otomatis tersimpan 30 hari di HP & browser ini
         </p>
       </div>
     </main>

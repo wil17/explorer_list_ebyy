@@ -2,34 +2,103 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background-color: #FAF9F6;
-  color: #1E293B;
-  -webkit-tap-highlight-color: transparent;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: #FFFDF7;
+    color: #1E293B;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+}
+
+/* Latar dunia petualangan cerah bertekstur titik halus HD */
+.bg-game-world {
+  background-color: #FFFDF7;
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(14, 165, 233, 0.10), transparent 34%),
+    radial-gradient(circle at 88% 6%, rgba(245, 158, 11, 0.11), transparent 36%),
+    radial-gradient(circle at 50% 96%, rgba(16, 185, 129, 0.08), transparent 40%),
+    radial-gradient(#E5DEC9 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
+  background-attachment: fixed;
+}
+
+.font-game {
+  font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
 .font-handwriting {
   font-family: 'Caveat', cursive;
 }
 
+/* Efek tombol game 3D tactile press */
+.game-btn {
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 120ms ease, filter 120ms ease;
+}
+.game-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: none !important;
+}
+
+/* Efek kartu petualangan HD */
+.game-card {
+  background: #FFFFFF;
+  border: 2px solid #E6DFCE;
+  box-shadow: 0 4px 0 0 #E6DFCE, 0 10px 24px -12px rgba(30, 41, 59, 0.12);
+}
+
+/* Safe area khusus iPhone / Android notch */
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Animasi kilau halus di XP bar */
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+.xp-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
+  animation: shimmer 2.6s infinite;
+}
+
+/* Leaflet HD Polish */
 .leaflet-container {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
   z-index: 10;
 }
 
 .leaflet-tile-pane {
-  filter: saturate(0.84) brightness(1.03) contrast(0.97);
+  filter: saturate(0.9) brightness(1.03) contrast(0.98);
 }
 
 .leaflet-popup-content-wrapper {
-  border-radius: 18px !important;
+  border-radius: 22px !important;
   padding: 0 !important;
   overflow: hidden;
-  border: 1px solid #ECEAE4;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12) !important;
+  border: 2px solid #E6DFCE;
+  box-shadow: 0 6px 0 0 rgba(230, 223, 206, 0.9), 0 16px 32px -8px rgba(15, 23, 42, 0.2) !important;
 }
 
 .leaflet-popup-content {
   margin: 0 !important;
-  width: 240px !important;
+  width: 248px !important;
+}
+
+@keyframes pinPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+.custom-kalsel-pin > div {
+  animation: pinPulse 2.4s ease-in-out infinite;
 }

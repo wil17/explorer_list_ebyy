@@ -25,24 +25,24 @@ type MapStyle = "street" | "satellite";
 
 function createPinIcon(status: "wishlist" | "visited") {
   const fill = status === "visited" ? "#10B981" : "#F59E0B";
-  const ring = status === "visited" ? "rgba(16, 185, 129, 0.25)" : "rgba(245, 158, 11, 0.25)";
+  const ring = status === "visited" ? "rgba(16, 185, 129, 0.28)" : "rgba(245, 158, 11, 0.28)";
 
   return L.divIcon({
     className: "custom-kalsel-pin",
     html: `<div style="
-      width: 28px;
-      height: 28px;
+      width: 32px;
+      height: 32px;
       border-radius: 9999px;
       background: ${fill};
       border: 3px solid #FFFFFF;
-      box-shadow: 0 0 0 5px ${ring}, 0 4px 10px rgba(15,23,42,0.22);
+      box-shadow: 0 0 0 6px ${ring}, 0 6px 14px rgba(15,23,42,0.25);
       display: flex;
       align-items: center;
       justify-content: center;
-    "><span style="width: 7px; height: 7px; border-radius: 9999px; background: #FFFFFF;"></span></div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -14],
+    "><span style="width: 9px; height: 9px; border-radius: 9999px; background: #FFFFFF;"></span></div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    popupAnchor: [0, -16],
   });
 }
 
@@ -50,15 +50,15 @@ function createUserIcon() {
   return L.divIcon({
     className: "custom-user-pin",
     html: `<div style="
-      width: 18px;
-      height: 18px;
+      width: 20px;
+      height: 20px;
       border-radius: 9999px;
       background: #0EA5E9;
       border: 3px solid #FFFFFF;
-      box-shadow: 0 0 0 6px rgba(14, 165, 233, 0.28);
+      box-shadow: 0 0 0 7px rgba(14, 165, 233, 0.30);
     "></div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
   });
 }
 
@@ -134,7 +134,7 @@ export function KalselMap({
 
     if (hasLiveGps) {
       L.marker([origin.lat, origin.lng], { icon: createUserIcon() })
-        .bindTooltip("Posisi Kamu Sekarang", { direction: "top" })
+        .bindTooltip("Posisi Kamu", { direction: "top" })
         .addTo(group);
     }
 
@@ -145,13 +145,13 @@ export function KalselMap({
       const distKm = calculateDistanceKm(origin, { lat: place.lat, lng: place.lng });
       const mapsUrl = buildGoogleMapsDirectionUrl(place.lat, place.lng, place.name);
       const photoHtml = place.auto_photos[0]
-        ? `<img src="${place.auto_photos[0]}" alt="${place.name.replace(/"/g, "&quot;")}" style="width:100%;height:112px;object-fit:cover;display:block;" />`
-        : `<div style="width:100%;height:72px;background:#FAF9F6;display:flex;align-items:center;justify-content:center;font-size:11px;color:#64748B;">Foto belum tersedia</div>`;
+        ? `<img src="${place.auto_photos[0]}" alt="${place.name.replace(/"/g, "&quot;")}" style="width:100%;height:118px;object-fit:cover;display:block;" />`
+        : `<div style="width:100%;height:76px;background:#FFFDF7;display:flex;align-items:center;justify-content:center;font-size:11px;color:#64748B;">Foto belum tersedia</div>`;
 
       const statusBadge =
         place.status === "visited"
-          ? `<span style="background:#10B981;color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;">Sudah Terlaksana</span>`
-          : `<span style="background:#F59E0B;color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;">Wishlist</span>`;
+          ? `<span style="background:#10B981;color:#fff;font-size:10px;font-weight:700;padding:3px 9px;border-radius:999px;border:1.5px solid #fff;">Misi Selesai</span>`
+          : `<span style="background:#F59E0B;color:#fff;font-size:10px;font-weight:700;padding:3px 9px;border-radius:999px;border:1.5px solid #fff;">Misi Aktif</span>`;
 
       const popupEl = document.createElement("div");
       popupEl.innerHTML = `
@@ -161,12 +161,12 @@ export function KalselMap({
             <div style="position:absolute;top:8px;left:8px;">${statusBadge}</div>
           </div>
           <div style="padding:12px;">
-            <div style="font-size:10px;font-weight:700;color:#0EA5E9;">${place.category} • ${place.regency}</div>
-            <div style="font-size:14px;font-weight:700;color:#1E293B;margin-top:2px;">${place.name}</div>
-            <div style="font-size:11px;color:#64748B;margin-top:4px;">Jarak ${formatDistanceKm(distKm)} (${estimateTravelTime(distKm)})</div>
+            <div style="font-size:10px;font-weight:800;color:#0EA5E9;text-transform:uppercase;letter-spacing:0.03em;">${place.category} • ${place.regency}</div>
+            <div style="font-size:15px;font-weight:800;color:#1E293B;margin-top:2px;">${place.name}</div>
+            <div style="font-size:11px;font-weight:600;color:#64748B;margin-top:4px;">Jarak ${formatDistanceKm(distKm)} (${estimateTravelTime(distKm)})</div>
             <div style="display:flex;gap:6px;margin-top:10px;">
-              <button data-action="detail" style="flex:1;background:#1E293B;color:#fff;border:none;border-radius:10px;padding:7px 8px;font-size:11px;font-weight:600;cursor:pointer;">Lihat Detail</button>
-              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;text-align:center;background:#FAF9F6;color:#1E293B;border:1px solid #ECEAE4;border-radius:10px;padding:7px 8px;font-size:11px;font-weight:600;text-decoration:none;">Rute Maps</a>
+              <button data-action="detail" style="flex:1;background:#1E293B;color:#fff;border:none;border-radius:12px;padding:8px;font-size:11px;font-weight:700;cursor:pointer;">Buka Misi</button>
+              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="flex:1;text-align:center;background:#F0F9FF;color:#0284C7;border:1.5px solid #BAE6FD;border-radius:12px;padding:8px;font-size:11px;font-weight:700;text-decoration:none;">Rute Maps</a>
             </div>
           </div>
         </div>
@@ -198,21 +198,21 @@ export function KalselMap({
   };
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-stoneborder bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stoneborder px-4 py-3">
-        <div className="flex items-center gap-4 text-xs font-semibold text-ink">
+    <div className="game-card overflow-hidden rounded-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-stoneborder bg-ivory px-4 py-3">
+        <div className="flex items-center gap-3.5 text-xs font-bold text-ink">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-wishlist" /> Wishlist
+            <span className="h-3 w-3 rounded-full border-2 border-white bg-wishlist shadow-sm" /> Misi Aktif
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-visited" /> Sudah Terlaksana
+            <span className="h-3 w-3 rounded-full border-2 border-white bg-visited shadow-sm" /> Selesai
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setMapStyle((s) => (s === "street" ? "satellite" : "street"))}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stoneborder bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-skyaccent"
+            className="game-btn inline-flex items-center gap-1.5 rounded-xl border-2 border-stoneborder bg-white px-3 py-1.5 text-xs font-bold text-ink shadow-game-btn-soft hover:border-skyaccent"
           >
             <Layers className="h-3.5 w-3.5 text-skyaccent" />
             {mapStyle === "street" ? "Satelit" : "Peta Jalan"}
@@ -220,22 +220,22 @@ export function KalselMap({
           <button
             type="button"
             onClick={onRequestGps}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stoneborder bg-ivory px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-skyaccent"
+            className="game-btn inline-flex items-center gap-1.5 rounded-xl border-2 border-stoneborder bg-white px-3 py-1.5 text-xs font-bold text-ink shadow-game-btn-soft hover:border-skyaccent"
           >
             <LocateFixed className="h-3.5 w-3.5 text-skyaccent" />
-            {hasLiveGps ? "GPS Aktif" : "Deteksi GPS"}
+            {hasLiveGps ? "GPS Aktif" : "GPS"}
           </button>
           <button
             type="button"
             onClick={handleRecenterKalsel}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stoneborder bg-ivory px-3 py-1.5 text-xs font-semibold text-mutedink transition hover:text-ink"
+            className="game-btn inline-flex items-center gap-1.5 rounded-xl border-2 border-stoneborder bg-white px-3 py-1.5 text-xs font-bold text-mutedink shadow-game-btn-soft hover:text-ink"
           >
             <Compass className="h-3.5 w-3.5" />
-            Fokus Kalsel
+            Kalsel
           </button>
         </div>
       </div>
-      <div ref={containerRef} className="h-[460px] w-full sm:h-[520px]" />
+      <div ref={containerRef} className="h-[58vh] min-h-[380px] max-h-[620px] w-full" />
     </div>
   );
 }
